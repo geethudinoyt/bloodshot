@@ -28,7 +28,8 @@ jobs:
             libwayland-dev libxkbcommon-dev libx11-dev libxcb1-dev libxcb-randr0-dev libdbus-1-dev \
             libfribidi-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev \
             libpng-dev libcairo2-dev libexif-dev libglu1-mesa-dev libicu-dev \
-            fonts-noto-core fonts-dejavu-core fonts-liberation2 ffmpeg
+            fonts-noto-core fonts-dejavu-core fonts-liberation2 ffmpeg \
+            libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev
 
       - name: Download wgpu-native
         run: |
