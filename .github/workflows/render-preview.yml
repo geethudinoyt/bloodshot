@@ -1,0 +1,92 @@
+﻿name: Render Preview
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Install Linux deps
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          APT_OPTS="-o Acquire::ForceIPv4=true -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=3"
+          sudo DEBIAN_FRONTEND=noninteractive apt-get $APT_OPTS update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get $APT_OPTS install -y -qq --no-install-recommends \
+            clang clang-20 zlib1g-dev rsync unzip curl xz-utils pkg-config \
+            libwayland-dev libxkbcommon-dev libx11-dev libxcb1-dev libxcb-randr0-dev libdbus-1-dev \
+            libfribidi-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev \
+            libpng-dev libcairo2-dev libexif-dev libglu1-mesa-dev libicu-dev \
+            fonts-noto-core fonts-dejavu-core fonts-liberation2 \
+            libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev \
+            ffmpeg
+
+      - name: Download wgpu-native
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/wgpu.zip" \
+            https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.1.1/wgpu-linux-x86_64-release.zip
+          unzip -q "$RUNNER_TEMP/wgpu.zip" 'include/webgpu/*' 'lib/libwgpu_native.a' -d "$RUNNER_TEMP/wgpu"
+          test -f "$RUNNER_TEMP/wgpu/include/webgpu/webgpu.h"
+          test -f "$RUNNER_TEMP/wgpu/lib/libwgpu_native.a"
+          sudo cp -a "$RUNNER_TEMP/wgpu/include/." /usr/local/include/
+          sudo cp "$RUNNER_TEMP/wgpu/lib/libwgpu_native.a" /usr/local/lib/
+          sudo ldconfig
+          echo "WGPU_HOME=$RUNNER_TEMP/wgpu" >> "$GITHUB_ENV"
+
+      - name: Cache pinned Blood 0.0.23 toolchain
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .toolchain/blood-0.0.23-f3fc22cb0
+          key: toolchain-0.0.23-f3fc22cb0-${{ runner.os }}
+
+      - name: Install toolchain
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash scripts/install-toolchain.sh
+          tc_dir="$GITHUB_WORKSPACE/.toolchain/blood-0.0.23-f3fc22cb0"
+          test -x "$tc_dir/bin/blood"
+          cache_dir="$RUNNER_TEMP/blood-cache"
+          rm -rf "$cache_dir"
+          mkdir -m 700 "$cache_dir"
+          echo "BLOOD_BIN=$tc_dir/bin/blood" >> "$GITHUB_ENV"
+          echo "BLOOD_STD_STORE=$tc_dir/bin/std-store" >> "$GITHUB_ENV"
+          echo "BLOOD_CACHE_DIR=$cache_dir" >> "$GITHUB_ENV"
+
+      - name: Build copper_relay
+        run: |
+          set -euo pipefail
+          mkdir -p assets target
+          ./scripts/bloodshot build copper_relay
+
+      - name: Render still frame
+        run: |
+          set -euo pipefail
+          ./scripts/bloodshot frame copper_relay f90 target/copper_relay_f90.png
+          ls -lh target/copper_relay_f90.png
+
+      - name: Render full mp4
+        run: |
+          set -euo pipefail
+          ./scripts/bloodshot render copper_relay target/copper_relay.mp4 || echo "render failed, continuing"
+
+      - name: Upload preview
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: bloodshot-preview
+          path: |
+            target/copper_relay_f90.png
+            target/copper_relay.mp4
+          if-no-files-found: warn
+          retention-days: 7
