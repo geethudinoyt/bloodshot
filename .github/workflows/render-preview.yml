@@ -13,6 +13,7 @@ jobs:
     env:
       CC: clang-20
       BLOOD_CC: clang-20
+      WGPU_ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER: "1"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -29,7 +30,8 @@ jobs:
             libfribidi-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev \
             libpng-dev libcairo2-dev libexif-dev libglu1-mesa-dev libicu-dev \
             fonts-noto-core fonts-dejavu-core fonts-liberation2 ffmpeg \
-            libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev
+            libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev \
+            mesa-vulkan-drivers vulkan-tools
 
       - name: Download wgpu-native
         run: |
@@ -72,6 +74,7 @@ jobs:
       - name: Render still frame
         run: |
           set -euo pipefail
+          ./target/copper_relay --still target/copper_relay_f90.png --at f90 || \
           ./scripts/bloodshot frame copper_relay f90 target/copper_relay_f90.png
           ls -lh target/copper_relay_f90.png
 
@@ -89,3 +92,4 @@ jobs:
             target/copper_relay.mp4
           if-no-files-found: warn
           retention-days: 7
+
